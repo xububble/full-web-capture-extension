@@ -4,11 +4,13 @@
 
     var MAX_PAGE_DIMENSION = 50000;
     var MESSAGE_SELECTOR = '[data-message-author-role], [data-testid^="conversation-turn-"], ' +
-        'user-query, model-response, .conversation-container';
+        'user-query, model-response, .conversation-container, ' +
+        '.ai-agent .message-item[data-msg-id], .ai-agent-share .message-item[data-msg-id]';
 
     function findConversationRoot(documentRoot) {
         var isChatSite = /(^|\.)chatgpt\.com$|(^|\.)chat\.openai\.com$|^gemini\.google\.com$/.test(location.hostname);
-        var messages = isChatSite ? Array.from(document.querySelectorAll(MESSAGE_SELECTOR)) : [];
+        // Message markers also identify embedded Copilots outside the known AI hostnames.
+        var messages = Array.from(document.querySelectorAll(MESSAGE_SELECTOR));
         var candidates = new Map();
 
         function isScrollPanel(element, allowShort) {

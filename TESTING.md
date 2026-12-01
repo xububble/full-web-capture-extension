@@ -28,6 +28,10 @@ the fixtures, and uses the real `chrome.scripting`, messaging and
 fulfilled from local fixtures, without accessing online conversations. It checks:
 
 - ChatGPT / Gemini message markers and a semantic-main fallback on another host.
+- OKSpin Copilot's div-based `.ai-agent .message-list` layout and `data-msg-id`
+  message markers, without a semantic main element and with a scrollable background page.
+- A Copilot thought panel longer than the conversation, deferred message images,
+  and preservation of the background page's scroll position.
 - A sidebar longer than the conversation and an independently scrollable code block.
 - Sticky headers, an overlapping composer, CSS smooth scrolling and scroll snapping.
 - The exact six colour bands, every pixel row between messages, image dimensions,

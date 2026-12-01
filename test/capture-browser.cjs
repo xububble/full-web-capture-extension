@@ -55,7 +55,7 @@ async function run() {
         assert.equal(info.state, 'ENABLED');
         const fixture = await fs.readFile(path.join(__dirname, 'fixtures/ai-chat.html'), 'utf8');
         const documentFixture = await fs.readFile(path.join(__dirname, 'fixtures/long-page.html'), 'utf8');
-        await context.route(/^https:\/\/(chatgpt\.com|gemini\.google\.com|other-chat\.test|ordinary\.test)\//, route => route.fulfill({
+        await context.route(/^https:\/\/(chatgpt\.com|gemini\.google\.com|other-chat\.test|ordinary\.test|admin\.oksp\.in)\//, route => route.fulfill({
             contentType: 'text/html', body: route.request().url().includes('/long-page') ? documentFixture : fixture
         }));
         const coordinator = await context.newPage();
@@ -73,33 +73,44 @@ async function run() {
         coordinator.on('pageerror', error => errors.push(error.message));
 
         for (const [layout, hostname] of [
-            ['chatgpt', 'chatgpt.com'], ['gemini', 'gemini.google.com'], ['generic', 'other-chat.test']
+            ['chatgpt', 'chatgpt.com'], ['gemini', 'gemini.google.com'], ['generic', 'other-chat.test'],
+            ['copilot', 'admin.oksp.in']
         ]) {
             await target.goto(`https://${hostname}/capture-fixture?layout=${layout}`);
             await target.bringToFront();
             await target.evaluate(() => {
                 const scroller = document.querySelector('.chat-scroll');
                 scroller.scrollTo({ top: 688, behavior: 'instant' });
+                if (document.querySelector('.ai-agent')) window.scrollTo(0, 480);
                 return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             });
-            const before = await target.evaluate(() => ({
-                scrollTop: document.querySelector('.chat-scroll').scrollTop,
-                height: document.querySelector('.chat-scroll').scrollHeight,
-                width: document.querySelector('.chat-scroll').clientWidth,
-                styles: ['.chat-scroll', '.sticky-header', '.composer'].map(selector =>
-                    document.querySelector(selector).getAttribute('style'))
-            }));
-            const result = await capture(coordinator, target.url());
+            const before = await target.evaluate(() => {
+                const scroller = document.querySelector('.chat-scroll');
+                return {
+                    scrollTop: scroller.scrollTop, height: scroller.scrollHeight, width: scroller.clientWidth,
+                    documentY: window.scrollY,
+                    semanticMains: document.querySelectorAll('main, [role="main"]').length,
+                    thoughtHeight: document.querySelector('.thinking-body')?.scrollHeight,
+                    styles: ['.chat-scroll', '.sticky-header', '.composer'].map(selector => document.querySelector(selector).getAttribute('style'))
+                };
+            });
+            if (layout === 'copilot') {
+                assert.equal(before.semanticMains, 0, 'Copilot has no semantic main region');
+                assert.ok(before.thoughtHeight > before.height, 'thought panel scroll content is longer than the conversation');
+            }
+            const result = await capture(coordinator, target.url(), { waitForImages: layout === 'copilot' });
             const frames = await coordinator.evaluate(() => window.captureFrames);
             assert.ok(frames.length > 1, `${layout}: conversation needs multiple frames, got ${frames.length}`);
             assert.equal(frames[0].totalHeight, before.height, `${layout}: use conversation scroll height`);
             assert.equal(frames[0].totalWidth, before.width, `${layout}: exclude sidebar from output`);
             const restored = await target.evaluate(() => ({
                 y: document.querySelector('.chat-scroll').scrollTop,
+                documentY: window.scrollY,
                 styles: ['.chat-scroll', '.sticky-header', '.composer'].map(selector =>
                     document.querySelector(selector).getAttribute('style'))
             }));
             assert.equal(restored.y, before.scrollTop, `${layout}: restore conversation position`);
+            assert.equal(restored.documentY, before.documentY, `${layout}: preserve background document position`);
             assert.deepEqual(restored.styles, before.styles, `${layout}: restore CSS and controls`);
             const pixels = await coordinator.evaluate(({ data, width }) => new Promise(resolve => {
                 const image = new Image();
@@ -123,7 +134,8 @@ async function run() {
                         if (!bands.length || bands[bands.length - 1].colour !== colour) bands.push({ colour, rows: 0 });
                         bands[bands.length - 1].rows += 1;
                     }
-                    resolve({ width: image.width, height: image.height, samples, bands, rows });
+                    const deferredImage = Array.from(ctx.getImageData(80 * scale, (48 + 180) * scale, 1, 1).data);
+                    resolve({ width: image.width, height: image.height, samples, bands, rows, deferredImage });
                 };
                 image.src = data;
             }), { data: result, width: before.width });
@@ -133,6 +145,9 @@ async function run() {
                 [217, 249, 157, 255], [167, 243, 208, 255], [147, 197, 253, 255],
                 [196, 181, 253, 255], [249, 168, 212, 255], [254, 215, 170, 255]
             ], `${layout}: all six messages survive stitching and overlays`);
+            if (layout === 'copilot') {
+                assert.deepEqual(pixels.deferredImage, [0, 85, 170, 255], 'Copilot deferred image is loaded before capture');
+            }
             const pixelRatio = Number(process.env.CAPTURE_DPR || 1);
             if (Number.isInteger(pixelRatio)) {
                 assert.deepEqual(pixels.bands, pixels.samples.map(sample => ({

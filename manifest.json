@@ -1,6 +1,6 @@
 {
   "name": "Full Web Capture Enhanced",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "manifest_version": 3,
   "description": "Screen capture your current page in entirety and reliably with advanced options!",
   "action": {

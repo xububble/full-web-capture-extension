@@ -11,7 +11,7 @@
   main { position: absolute; inset: 0 0 0 220px; background: #f5f5f5; }
   .page-header { height: 72px; padding: 16px; background: #ddd; }
   .chat-scroll { position: absolute; inset: 72px 24px 24px; border: 3px solid #333; overflow: auto; scroll-behavior: smooth; scroll-snap-type: y mandatory; }
-  .chat-scroll section { height: 320px; padding: 30px; scroll-snap-align: start; }
+  .chat-scroll section { position: relative; height: 320px; padding: 30px; scroll-snap-align: start; }
   .chat-scroll section h2 { margin: 0; }
   .sticky-header { position: sticky; top: 0; height: 48px; background: #ff00ff; z-index: 2; }
   .composer { position: absolute; bottom: 27px; left: 27px; right: 27px; height: 96px; background: #ff00ff; z-index: 3; }
@@ -44,6 +44,51 @@
     scroller.append(message);
   }
   document.querySelector('aside').innerHTML += '<p>Unrelated sidebar item</p>'.repeat(30);
+  if (layout === 'copilot') {
+    // Match the current OKSpin /agent frontend: div.ai-agent and div.message-list.
+    const originalMain = document.querySelector('main');
+    const agent = document.createElement('div');
+    agent.className = 'ai-agent';
+    const style = document.createElement('style');
+    style.textContent = `
+      .ai-agent { position: fixed; inset: 0 0 0 220px; background: #f5f5f5; }
+      .main-area, .content-area { height: 100%; }
+      .message-image { position: absolute; top: 160px; left: 40px; width: 120px; height: 40px; }
+      .thinking-body { position: absolute; top: 170px; left: 300px; width: 200px; height: 80px; overflow-y: auto; white-space: pre; background: white; font-size: 12px; }
+    `;
+    document.head.append(style);
+    const mainArea = document.createElement('div');
+    mainArea.className = 'main-area';
+    const contentArea = document.createElement('div');
+    contentArea.className = 'content-area';
+    scroller.classList.add('message-list');
+    scroller.removeAttribute('data-testid');
+    scroller.querySelectorAll('section').forEach((message, index) => {
+      message.className = 'message-item ' + (index % 2 ? 'assistant' : 'user');
+      message.dataset.msgId = 'message-' + index;
+    });
+    contentArea.append(scroller);
+    mainArea.append(document.querySelector('.page-header'), contentArea, document.querySelector('.composer'));
+    agent.append(mainArea);
+    originalMain.replaceWith(agent);
+    document.documentElement.style.overflow = 'auto';
+    document.body.style.cssText = 'height:2400px;overflow:visible;';
+    const thinking = document.createElement('div');
+    thinking.className = 'thinking-body';
+    thinking.textContent = 'Internal thought details\n'.repeat(600);
+    scroller.querySelectorAll('section')[2].append(thinking);
+    const deferredImage = document.createElement('img');
+    deferredImage.className = 'message-image';
+    deferredImage.dataset.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#0055aa"/></svg>');
+    scroller.querySelector('section').append(deferredImage);
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setTimeout(() => { deferredImage.src = deferredImage.dataset.src; }, 250);
+        observer.disconnect();
+      }
+    }, { root: scroller });
+    observer.observe(deferredImage);
+  }
   scroller.scrollTo({ top: 688, behavior: 'instant' });
 </script>
 </html>
