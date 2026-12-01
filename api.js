@@ -90,6 +90,14 @@ window.CaptureAPI = (function() {
             return;
         }
 
+        var viewport = data.viewport;
+        if (!viewport || ![viewport.x, viewport.y, viewport.width, viewport.height].every(Number.isFinite) ||
+            viewport.x < 0 || viewport.y < 0 || viewport.width <= 0 || viewport.height <= 0 ||
+            viewport.x + viewport.width > data.windowWidth || viewport.y + viewport.height > data.windowHeight) {
+            respondFailure(sendResponse, 'invalid capture viewport');
+            return;
+        }
+
         var wait = Math.max(0, session.lastCaptureAt + session.config.captureDelay - Date.now());
         window.setTimeout(function() {
             if (session.finished) {
@@ -128,9 +136,12 @@ window.CaptureAPI = (function() {
                     var image = new Image();
                     image.onload = function() {
                         var scale = image.width / data.windowWidth;
+                        // Align crops to physical pixels, avoiding a second interpolation at fractional zoom.
                         var frame = {
-                            x: data.x * scale,
-                            y: data.y * scale,
+                            x: Math.round(data.x * scale),
+                            y: Math.round(data.y * scale),
+                            width: Math.round(viewport.width * scale),
+                            height: Math.round(viewport.height * scale),
                             totalWidth: Math.ceil(data.totalWidth * scale),
                             totalHeight: Math.ceil(data.totalHeight * scale)
                         };
@@ -146,12 +157,18 @@ window.CaptureAPI = (function() {
                             }
                         }
 
-                        matchingScreenshots(frame.x, frame.y, image.width, image.height, session.screenshots)
+                        matchingScreenshots(frame.x, frame.y, frame.width, frame.height, session.screenshots)
                             .forEach(function(screenshot) {
                                 screenshot.ctx.drawImage(
                                     image,
+                                    Math.round(viewport.x * scale),
+                                    Math.round(viewport.y * scale),
+                                    frame.width,
+                                    frame.height,
                                     frame.x - screenshot.left,
-                                    frame.y - screenshot.top
+                                    frame.y - screenshot.top,
+                                    frame.width,
+                                    frame.height
                                 );
                             });
 
@@ -346,7 +363,7 @@ window.CaptureAPI = (function() {
 
         chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            files: ['extension-core.js', 'page.js']
+            files: ['extension-core.js', 'capture-target.js', 'page.js']
         }, function() {
             var scriptError = chrome.runtime.lastError;
             if (scriptError) {

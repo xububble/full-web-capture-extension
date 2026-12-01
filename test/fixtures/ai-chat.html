@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI conversation capture regression</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 20px/1.5 system-ui; }
+  aside { position: fixed; inset: 0 auto 0 0; width: 220px; overflow: auto; background: #182033; color: white; }
+  aside p { height: 160px; }
+  main { position: absolute; inset: 0 0 0 220px; background: #f5f5f5; }
+  .page-header { height: 72px; padding: 16px; background: #ddd; }
+  .chat-scroll { position: absolute; inset: 72px 24px 24px; border: 3px solid #333; overflow: auto; scroll-behavior: smooth; scroll-snap-type: y mandatory; }
+  .chat-scroll section { height: 320px; padding: 30px; scroll-snap-align: start; }
+  .chat-scroll section h2 { margin: 0; }
+  .sticky-header { position: sticky; top: 0; height: 48px; background: #ff00ff; z-index: 2; }
+  .composer { position: absolute; bottom: 27px; left: 27px; right: 27px; height: 96px; background: #ff00ff; z-index: 3; }
+  .composer textarea { width: 100%; height: 90px; }
+  pre { width: 240px; height: 90px; overflow: auto; background: white; }
+</style>
+<aside><h2>Conversation history</h2></aside>
+<main>
+  <header class="page-header">AI conversation fixture</header>
+  <div class="chat-scroll" data-testid="conversation-scroll-container">
+    <header class="sticky-header">Repeated sticky header must not cover messages</header>
+  </div>
+  <form class="composer"><textarea placeholder="Message AI"></textarea></form>
+</main>
+<script>
+  const layout = new URL(location.href).searchParams.get('layout') || 'chatgpt';
+  const scroller = document.querySelector('.chat-scroll');
+  if (layout === 'gemini') {
+    scroller.id = 'chat-history';
+    scroller.classList.add('chat-history');
+  }
+  const colours = ['#d9f99d', '#a7f3d0', '#93c5fd', '#c4b5fd', '#f9a8d4', '#fed7aa'];
+  for (let index = 0; index < colours.length; index += 1) {
+    const message = document.createElement('section');
+    if (layout === 'chatgpt') message.dataset.messageAuthorRole = index % 2 ? 'assistant' : 'user';
+    if (layout === 'gemini') message.className = 'conversation-container';
+    message.style.background = colours[index];
+    message.innerHTML = `<h2>Message ${index + 1} of 6</h2><p>Every message must appear once, without the sidebar or input box.</p>`;
+    if (index === 2) message.innerHTML += `<pre>${'Long code line '.repeat(60)}</pre>`;
+    scroller.append(message);
+  }
+  document.querySelector('aside').innerHTML += '<p>Unrelated sidebar item</p>'.repeat(30);
+  scroller.scrollTo({ top: 688, behavior: 'instant' });
+</script>
+</html>

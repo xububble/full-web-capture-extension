@@ -1,6 +1,6 @@
 {
   "name": "Full Web Capture Enhanced",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "manifest_version": 3,
   "description": "Screen capture your current page in entirety and reliably with advanced options!",
   "action": {
@@ -30,6 +30,7 @@
         "jspdf.min.js",
         "screenshot-config.js",
         "extension-core.js",
+        "capture-target.js",
         "page.js",
         "assets/images/*"
       ],

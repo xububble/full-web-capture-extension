@@ -7,9 +7,9 @@
         return;
     }
 
-    var MAX_PAGE_DIMENSION = 50000;
     var SETTLE_DELAY = 75;
     var activeCapture = null;
+    var captureTarget = null;
 
     function normalizeConfig(config) {
         if (!window.ExtensionCore) {
@@ -18,50 +18,20 @@
         return window.ExtensionCore.normalizeCaptureConfig(config);
     }
 
-    function getScrollRoot() {
-        return document.scrollingElement || document.documentElement || document.body;
-    }
-
     function getScrollX() {
-        var root = getScrollRoot();
-        return window.scrollX || (root && root.scrollLeft) || 0;
+        return captureTarget.getX();
     }
 
     function getScrollY() {
-        var root = getScrollRoot();
-        return window.scrollY || (root && root.scrollTop) || 0;
+        return captureTarget.getY();
     }
 
     function scrollToPosition(x, y) {
-        var root = getScrollRoot();
-        window.scrollTo(x, y);
-
-        // Some pages make body, rather than documentElement, the scroll root.
-        if (root) {
-            root.scrollLeft = x;
-            root.scrollTop = y;
-        }
+        captureTarget.scrollTo(x, y);
     }
 
     function getPageSize() {
-        var body = document.body || { scrollWidth: 0, scrollHeight: 0, offsetWidth: 0, offsetHeight: 0 };
-        var html = document.documentElement;
-        var root = getScrollRoot();
-
-        return {
-            width: Math.min(MAX_PAGE_DIMENSION, Math.max(
-                window.innerWidth,
-                body.scrollWidth, body.offsetWidth,
-                html.scrollWidth, html.offsetWidth,
-                root ? root.scrollWidth : 0
-            )),
-            height: Math.min(MAX_PAGE_DIMENSION, Math.max(
-                window.innerHeight,
-                body.scrollHeight, body.offsetHeight,
-                html.scrollHeight, html.offsetHeight,
-                root ? root.scrollHeight : 0
-            ))
-        };
+        return captureTarget.getSize();
     }
 
     function buildPositions(total, viewport, overlap) {
@@ -230,8 +200,7 @@
             done({ ok: false, error: error.message });
             return;
         }
-        var originalX = getScrollX();
-        var originalY = getScrollY();
+        captureTarget = window.CaptureTarget.create();
         var startedAt = Date.now();
         var cancelled = false;
         var completed = false;
@@ -248,7 +217,8 @@
                 return;
             }
             completed = true;
-            scrollToPosition(originalX, originalY);
+            captureTarget.restore();
+            captureTarget = null;
             activeCapture = null;
             done(result);
         }
@@ -279,8 +249,9 @@
                     return;
                 }
 
-                var viewportWidth = window.innerWidth;
-                var viewportHeight = window.innerHeight;
+                var viewport = captureTarget.getViewport();
+                var viewportWidth = viewport.width;
+                var viewportHeight = viewport.height;
                 var yPositions = buildPositions(pageSize.height, viewportHeight, config.scrollOverlap);
                 var xPositions = buildPositions(pageSize.width, viewportWidth, 0);
                 var frames = [];
@@ -310,13 +281,16 @@
                                         return;
                                     }
 
+                                    var source = captureTarget.getViewport();
                                     chrome.runtime.sendMessage({
                                         msg: 'capture:frame',
                                         captureId: captureId,
-                                        x: getScrollX(),
-                                        y: getScrollY(),
+                                        x: getScrollX() + source.offsetX,
+                                        y: getScrollY() + source.offsetY,
                                         complete: (index + 1) / frames.length,
-                                        windowWidth: viewportWidth,
+                                        windowWidth: window.innerWidth,
+                                        windowHeight: window.innerHeight,
+                                        viewport: { x: source.x, y: source.y, width: source.width, height: source.height },
                                         totalWidth: pageSize.width,
                                         totalHeight: pageSize.height,
                                         devicePixelRatio: window.devicePixelRatio
